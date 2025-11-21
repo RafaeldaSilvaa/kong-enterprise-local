@@ -1,0 +1,18 @@
+FROM kong:3.9.1
+
+# 1. Troca para o usuário root para ter permissão de rodar o apt-get
+USER root
+
+# Install openssl for certificate handling and verification
+# ESTA LINHA RODA AGORA COMO ROOT, RESOLVENDO O ERRO DE PERMISSÃO DE APT
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends openssl && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# 2. Troca de volta para o usuário padrão da imagem Kong ('kong')
+# Por segurança, o processo do container (CMD/ENTRYPOINT) deve rodar como não-root.
+USER kong
+
+# Se houver mais instruções específicas para a imagem principal do Kong (plugins, configs, etc.), adicione-as aqui.
+# ...

@@ -1,0 +1,32 @@
+FROM kong:3.9.1
+
+# 1. Troca para o usuário root para as instalações de sistema e manipulação de arquivos
+USER root
+
+# Instala openssl e postgresql-client (necessário para pg_isready)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends openssl postgresql-client && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# 2. Copia e define a permissão para o script DEPOIS de ter trocado para root.
+# Rodar o 'chmod +x' como root resolve o erro de "Operation not permitted".
+COPY scripts/generate-cert.sh /usr/local/bin/generate-cert.sh
+RUN chmod +x /usr/local/bin/generate-cert.sh
+
+# 3. Troca de volta para o usuário padrão ('kong') para rodar o ENTRYPOINT com segurança
+USER kong
+
+# Create a wrapper entrypoint that generates cert, then runs migrations
+ENTRYPOINT ["/bin/sh", "-c", "\
+  /usr/local/bin/generate-cert.sh && \
+  echo 'Waiting for Postgres to be ready...' && \
+  for i in $(seq 1 60); do \
+    pg_isready -h postgres -U kong -d kong >/dev/null 2>&1 && echo 'Postgres is ready!' && break; \
+    echo 'Postgres not ready, retrying in 1s...'; \
+    sleep 1; \
+  done && \
+  echo 'Running Kong migrations...' && \
+  kong migrations bootstrap || kong migrations up && \
+  echo 'Migrations complete!' \
+"]

@@ -1,0 +1,177 @@
+services:
+  postgres:
+    image: postgres:15.3
+    container_name: kong_postgres
+    environment:
+      POSTGRES_USER: kong
+      POSTGRES_PASSWORD: kong_pass
+      POSTGRES_DB: kong
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U kong -d kong -h localhost || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: always
+
+  redis:
+    image: redis:7.2
+    container_name: kong_redis
+    command: ["redis-server","--appendonly","yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: always
+
+  kong-migrations:
+    build:
+      context: .
+      dockerfile: Dockerfile.migrations
+    container_name: kong_migrations
+    depends_on:
+      postgres:
+        condition: service_healthy # Garante que o Postgres está pronto para conexões
+      redis:
+        condition: service_started # Reduz para 'started' ou 'healthy' se tiver healthcheck
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: postgres
+      KONG_PG_USER: kong
+      KONG_PG_PASSWORD: kong_pass
+      KONG_PG_DATABASE: kong
+    volumes:
+      - kong_data_a:/usr/local/kong
+    restart: 'no'
+
+  kong:
+    build:
+      context: .
+      dockerfile: Dockerfile.kong
+    container_name: kong_node_a
+    depends_on:
+      kong-migrations:
+        condition: service_completed_successfully # Garante que as migrações terminaram com sucesso
+      postgres:
+        condition: service_healthy # Já corrigido para esperar o DB estar pronto
+      redis:
+        condition: service_started
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: postgres
+      KONG_PG_USER: kong
+      KONG_PG_PASSWORD: kong_pass
+      KONG_PG_DATABASE: kong
+      KONG_PROXY_LISTEN: 0.0.0.0:8000, 0.0.0.0:8443 ssl
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_LOG_LEVEL: info
+      KONG_PLUGINS: "bundled"
+      KONG_SSL_CERT_DEFAULT: /usr/local/kong/certs/kong.crt
+      KONG_SSL_CERT_DEFAULT_KEY: /usr/local/kong/certs/kong.key
+    ports:
+      - "8000:8000"
+      - "8443:8443"
+      - "8001:8001"
+    volumes:
+      - kong_data_a:/usr/local/kong
+      - ./certs:/usr/local/kong/certs
+    healthcheck:
+      test: ["CMD-SHELL","curl -k -f http://localhost:8001/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: always
+
+  backend-a:
+    image: kennethreitz/httpbin
+    container_name: backend_a
+    ports:
+      - "18081:80"
+    healthcheck:
+      test: ["CMD-SHELL","curl -f http://localhost:80/status/200 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: always
+
+  backend-b:
+    image: kennethreitz/httpbin
+    container_name: backend_b
+    ports:
+      - "18082:80"
+    healthcheck:
+      test: ["CMD-SHELL","curl -f http://localhost:80/status/200 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: always
+
+  prometheus:
+    image: prom/prometheus:v2.50.0
+    container_name: prometheus
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on: [kong]
+    restart: always
+
+  grafana:
+    image: grafana/grafana:9.5.5
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards_json:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on: [prometheus]
+    restart: always
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.45
+    container_name: jaeger
+    ports:
+      - "16686:16686"
+      - "14268:14268"
+      - "9411:9411"
+    restart: always
+
+  node-exporter:
+    image: prom/node-exporter:v1.6.1
+    container_name: node_exporter
+    ports:
+      - "9100:9100"
+    restart: always
+
+  kong-init:
+    image: alpine:3.18
+    container_name: kong_init
+    depends_on: [kong, redis, jaeger, prometheus]
+    volumes:
+      - ./init.sh:/init.sh:ro
+      - ./scripts:/scripts:ro
+    entrypoint: ["/bin/sh","-c","apk add --no-cache curl jq >/dev/null 2>&1 || true; /bin/sh /init.sh"]
+    environment:
+      KONG_ADMIN_A: "http://kong:8001"
+      REDIS_HOST: "redis"
+      KONG_PROXY_HOST_A: "http://localhost:8000"
+    restart: 'no'
+
+volumes:
+  pgdata:
+  redisdata:
+  kong_data_a:
+  prometheus_data:
+  grafana_data:
+

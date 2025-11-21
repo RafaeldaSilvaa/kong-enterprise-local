@@ -1,0 +1,39 @@
+{
+  "dashboard": {
+    "uid": "kong-overview",
+    "title": "Kong Overview",
+    "schemaVersion": 16,
+    "panels": [
+      {
+        "type": "timeseries",
+        "title": "Requests Total",
+        "gridPos": {
+          "x": 0,
+          "y": 0,
+          "w": 12,
+          "h": 6
+        }
+      },
+      {
+        "type": "timeseries",
+        "title": "5xx Rate",
+        "gridPos": {
+          "x": 12,
+          "y": 0,
+          "w": 12,
+          "h": 6
+        }
+      },
+      {
+        "type": "timeseries",
+        "title": "Latency (p95)",
+        "gridPos": {
+          "x": 0,
+          "y": 6,
+          "w": 12,
+          "h": 6
+        }
+      }
+    ]
+  }
+}

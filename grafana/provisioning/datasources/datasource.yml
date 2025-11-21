@@ -1,0 +1,34 @@
+apiVersion: 1
+
+# list of datasources to insert/update depending what's available in the database
+datasources:
+  # Prometheus datasource for Kong metrics
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus-local
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true
+    jsonData:
+      timeInterval: 15s
+      queryTimeout: 30s
+    secureJsonData: {}
+
+  # Optional: Jaeger datasource for distributed tracing
+  - name: Jaeger
+    type: jaeger
+    uid: jaeger-local
+    access: proxy
+    url: http://jaeger:16686
+    isDefault: false
+    editable: true
+    jsonData:
+      nodeGraph:
+        enabled: true
+
+# delete datasources in Grafana that are not defined here
+deleteDataSourcesNotProvisionedByConfigurer: false
+
+# update existing datasources
+overwrite: true

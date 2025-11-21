@@ -1,0 +1,8 @@
+# Docker artifacts
+**/pgdata
+**/redisdata
+**/prometheus_data
+**/grafana_data
+
+# OS files
+.DS_Store

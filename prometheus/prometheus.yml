@@ -1,0 +1,75 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'kong-local'
+    environment: 'development'
+
+# Alertmanager configuration (optional)
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+scrape_configs:
+  # Kong Admin API metrics
+  - job_name: 'kong_admin'
+    metrics_path: /metrics
+    scrape_interval: 10s
+    scrape_timeout: 5s
+    static_configs:
+      - targets: ['kong:8001','kong2:8001']
+        labels:
+          group: 'kong-admin'
+          service: 'kong'
+
+  # Kong Proxy metrics (collected by prometheus plugin)
+  - job_name: 'kong_proxy_metrics'
+    metrics_path: /metrics
+    scrape_interval: 10s
+    scrape_timeout: 5s
+    static_configs:
+      - targets: ['kong:8001','kong2:8001']
+        labels:
+          group: 'kong-proxy'
+          service: 'kong'
+    relabel_configs:
+      # Relabel to scrape from /metrics endpoint on Kong
+      - source_labels: [__scheme__, __address__]
+        separator: :/
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __scheme__
+        replacement: http
+      - target_label: __address__
+        replacement: kong:8001
+
+  # Node Exporter (system metrics)
+  - job_name: 'node_exporter'
+    metrics_path: /metrics
+    scrape_interval: 10s
+    scrape_timeout: 5s
+    static_configs:
+      - targets: ['node-exporter:9100']
+        labels:
+          group: 'system'
+          instance: 'local'
+
+  # Prometheus self-scraping
+  - job_name: 'prometheus'
+    metrics_path: /metrics
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          group: 'monitoring'
+          instance: 'prometheus'
+
+# File-based service discovery (optional, for dynamic targets)
+# - job_name: 'file_sd'
+#   file_sd_configs:
+#     - files:
+#         - '/etc/prometheus/targets/*.yml'
+#       refresh_interval: 30s
